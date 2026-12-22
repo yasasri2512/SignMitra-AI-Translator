@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Sign Speak - Collect</title>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<style>
+body{text-align:center; font-family:Arial; background:#f0f0f0}
+button{padding:12px 20px; margin:5px; background:green; color:white; border:none; border-radius:10px; font-size:16px}
+#box{font-size:80px; background:white; width:300px; margin:20px auto; border-radius:20px}
+</style>
+</head>
+<body>
+<h1>🤟 Sign Speak - Collect Data</h1>
+<video id="camera" width="400" autoplay></video>
+<div id="box">?</div>
+<p>Count: <span id="count">0</span> | Letter: <span id="current">A</span></p>
+
+<button onclick="setLetter('A')">A</button>
+<button onclick="setLetter('B')">B</button>
+<button onclick="setLetter('C')">C</button>
+<button onclick="setLetter('D')">D</button>
+<button onclick="setLetter('E')">E</button>
+<br>
+<button onclick="startCollect()" style="background:blue">START COLLECT</button>
+<button onclick="predict()" style="background:orange">PREDICT</button>
+
+<script>
+let currentLetter = 'A';
+let collecting = false;
+let landmarksData = null;
+let count = 0;
+
+function setLetter(l){ currentLetter = l; document.getElementById('current').innerText = l; count = 0; document.getElementById('count').innerText = 0; }
+function startCollect(){ collecting = true; alert(currentLetter + ' kosam cheyyi chupinchu! Auto collect avuthundi!'); }
+
+const hands = new Hands({locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+hands.setOptions({maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.5});
+hands.onResults((res) => {
+  if(res.multiHandLandmarks && res.multiHandLandmarks.length > 0){
+    let lm = res.multiHandLandmarks[0];
+    landmarksData = [];
+    for(let p of lm){ landmarksData.push(p.x, p.y, p.z); }
+    if(collecting){
+      fetch('http://127.0.0.1:5000/collect', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({landmarks: landmarksData, letter: currentLetter})
+      }).then(() => { count++; document.getElementById('count').innerText = count;
+        if(count >= 100){ collecting = false; alert(currentLetter + ' ki 100 ayipoyayi! Next letter ki vellu!'); }
+      });
+    }
+  }
+});
+
+const video = document.getElementById('camera');
+const cam = new Camera(video, {onFrame: async() => { await hands.send({image: video}); }, width: 400, height: 300});
+cam.start();
+
+function predict(){
+  if(!landmarksData) return alert('Cheyyi chupinchu mundhu!');
+  fetch('http://127.0.0.1:5000/predict', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({landmarks: landmarksData})
+  }).then(r=>r.json()).then(d=> document.getElementById('box').innerText = d.letter);
+}
+</script>
+</body>
+</html>
